@@ -1,0 +1,1 @@
+### Stock Picking Application for me
