@@ -1,0 +1,9 @@
+#!/bin/sh
+set -e
+root=$(git rev-parse --show-toplevel)
+cd "$root/web"
+pnpm format:check
+pnpm lint
+cd "$root/api"
+uv run ruff format --check
+uv run ruff check
