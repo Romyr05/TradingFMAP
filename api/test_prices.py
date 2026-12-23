@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 from returns import daily_returns
-from sources import alpaca
+from sources import alpaca, corrections
 from sources.members import companies
 
 
@@ -74,6 +74,13 @@ def test_close_comes_from_the_largest_closing_auction(monkeypatch):
     monkeypatch.setattr("sources.alpaca.bars", lambda *_: iter(days))
     found = alpaca.official_bars(None, ["X"], day(2), day(3))
     assert [bar["c"] for _, bar in found] == [15, 18]
+
+
+def test_corrections_are_unique_and_include_dividends():
+    found = {action["id"]: action for _, action in corrections.actions()}
+    assert len(found) == len(corrections.actions())
+    assert found["manual-WLTW-2021-12-30-cash"]["rate"] == 0.80
+    assert "manual-BMS-2019-06-11-cash" not in found  # that merger paid no cash
 
 
 def test_rename_missing_from_the_source_is_joined():
