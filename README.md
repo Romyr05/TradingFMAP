@@ -33,6 +33,7 @@ Needs free Alpaca paper keys in `api/.env`. Takes about half an hour and is safe
 cd api
 uv run alembic upgrade head            # create or update the tables
 uv run python -m jobs.load_prices      # S&P 500 members and prices since 2016
+uv run --with yfinance python compare_yahoo.py   # check the returns against Yahoo Finance
 ```
 
 ## Check
