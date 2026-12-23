@@ -6,23 +6,17 @@ Prints coverage only, never prices. Saves nothing.
 import csv
 import time
 from collections import defaultdict
-from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
 import httpx2
-from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from sources import alpaca
+from sources.members import PERIODS_URL
 
 START = date(2016, 1, 1)  # Alpaca's history begins in 2016
 COVERED = 0.98  # share of trading days needed to count a member as covered
 MAX_MISSING = 0.05  # agreed go/no-go limit
-MEMBERS_URL = (
-    "https://raw.githubusercontent.com/fja05680/sp500/master/"
-    "S%26P%20500%20Ticker%20Intervals.csv"
-)
-ALPACA_URL = "https://data.alpaca.markets"
-WORKERS = 4
-PAUSE = WORKERS * 60 / 200  # keeps all workers together under 200 requests a minute
 
 # SEC company numbers. The first group no longer trades under this name.
 COMPANIES = {
@@ -76,13 +70,6 @@ LABELS = {
 }
 
 
-class Keys(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
-
-    alpaca_key_id: str = ""
-    alpaca_secret_key: str = ""
-
-
 def members_since(rows: list[dict], start: date, today: date) -> list[tuple]:
     """Membership periods as (ticker, first day, last day), cut to start..today."""
     periods = []
@@ -102,40 +89,13 @@ def coverage(have: set[date], trading_days: list[date], first: date, last: date)
     return sum(day in have for day in wanted) / len(wanted) if wanted else None
 
 
-def pages(client: httpx2.Client, path: str, params: dict) -> Iterator[dict]:
-    """Every page of an Alpaca result."""
-    token = None
-    while True:
-        extra = {"page_token": token} if token else {}
-        response = client.get(path, params=params | extra)
-        if response.is_error:
-            raise SystemExit(f"Alpaca error {response.status_code}: {response.text}")
-        body = response.json()
-        yield body
-        token = body.get("next_page_token")
-        time.sleep(PAUSE)
-        if not token:
-            return
-
-
 def price_days(
     client: httpx2.Client, tickers: list[str], first: date, last: date
 ) -> dict[str, set[date]]:
     """Days with a price, under the exact ticker used on that day (`asof` of "-")."""
-    params = {
-        "symbols": ",".join(tickers),
-        "timeframe": "1Day",
-        "start": first.isoformat(),
-        "end": last.isoformat(),
-        "asof": "-",
-        "adjustment": "raw",
-        "feed": "sip",
-        "limit": 10000,
-    }
     days = defaultdict(set)
-    for page in pages(client, "/v2/stocks/bars", params):
-        for ticker, bars in (page["bars"] or {}).items():
-            days[ticker].update(date.fromisoformat(bar["t"][:10]) for bar in bars)
+    for ticker, bar in alpaca.bars(client, tickers, first, last):
+        days[ticker].add(date.fromisoformat(bar["t"][:10]))
     return days
 
 
@@ -167,7 +127,7 @@ def check_prices(client: httpx2.Client, periods: list[tuple], today: date) -> No
     tickers = sorted({period[0] for period in periods})
     years = range(START.year, today.year + 1)
     days = defaultdict(set)
-    with ThreadPoolExecutor(WORKERS) as pool:
+    with ThreadPoolExecutor(alpaca.WORKERS) as pool:
         for found in pool.map(
             lambda year: price_days(
                 client, tickers, date(year, 1, 1), min(date(year, 12, 31), today)
@@ -206,7 +166,7 @@ def check_corporate_actions(client: httpx2.Client, today: date) -> None:
         "limit": 1000,
     }
     found = defaultdict(list)
-    for page in pages(client, "/v1/corporate-actions", params):
+    for page in alpaca.pages(client, "/v1/corporate-actions", params):
         for kind, actions in page["corporate_actions"].items():
             for action in actions:
                 found[action["symbol"], kind].append(action["ex_date"])
@@ -246,7 +206,7 @@ def main() -> None:
         headers={"User-Agent": "tradevision-research/0.1"}, timeout=30
     ) as client:
         print("== S&P 500 members")
-        text = client.get(MEMBERS_URL).raise_for_status().text
+        text = client.get(PERIODS_URL).raise_for_status().text
         periods = members_since(list(csv.DictReader(text.splitlines())), START, today)
         past = sum(period[2] < today for period in periods)
         print(f"{len(periods)} membership periods since {START}, {past} ended")
@@ -254,15 +214,7 @@ def main() -> None:
         check_financials(client)
 
     print("== Alpaca prices")
-    keys = Keys()
-    if not (keys.alpaca_key_id and keys.alpaca_secret_key):
-        print("NOT CHECKED: add ALPACA_KEY_ID and ALPACA_SECRET_KEY to api/.env")
-        return
-    headers = {
-        "APCA-API-KEY-ID": keys.alpaca_key_id,
-        "APCA-API-SECRET-KEY": keys.alpaca_secret_key,
-    }
-    with httpx2.Client(base_url=ALPACA_URL, headers=headers, timeout=30) as client:
+    with alpaca.connect() as client:
         check_prices(client, periods, today)
         check_corporate_actions(client, today)
 

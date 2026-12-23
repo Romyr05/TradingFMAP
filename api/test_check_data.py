@@ -3,8 +3,8 @@ from datetime import date
 import httpx2
 import pytest
 
-import check_data
 from check_data import coverage, members_since, price_days, years_missing
+from sources import alpaca
 
 
 def day(number: int) -> date:
@@ -31,7 +31,7 @@ def test_coverage_counts_only_trading_days_in_the_period():
 
 
 def test_price_days_reads_every_page(monkeypatch):
-    monkeypatch.setattr(check_data.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(alpaca.time, "sleep", lambda seconds: None)
 
     def respond(request):
         assert request.url.params["asof"] == "-"
@@ -65,3 +65,19 @@ def test_years_missing_derives_liabilities_from_equity():
     assert missing["liabilities"] == [2021]
     assert missing["sales"] == [2020, 2021]
     assert "assets" not in missing
+
+
+def test_get_retries_brief_problems(monkeypatch):
+    monkeypatch.setattr(alpaca.time, "sleep", lambda seconds: None)
+    answers = iter([httpx2.ConnectTimeout("slow"), httpx2.Response(429), None])
+
+    def respond(request):
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer or httpx2.Response(200, json={"ok": True})
+
+    client = httpx2.Client(
+        base_url="https://example.test", transport=httpx2.MockTransport(respond)
+    )
+    assert alpaca.get(client, "/", {}) == {"ok": True}
