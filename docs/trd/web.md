@@ -14,7 +14,7 @@ each response so a changed API fails clearly.
 - Trading terms such as Sharpe ratio get a one-line explanation where they appear.
 - Each page handles three cases: no data yet, API unavailable, and old data.
 - Gains and losses use a sign as well as colour, and charts have a text summary.
-- The chart library is chosen in Milestone 8.
+- The chart library is chosen in issue #25, the first page with charts.
 
 This Next.js version differs from older ones. Read the guides in
 `web/node_modules/next/dist/docs/` first, as `web/AGENTS.md` says.

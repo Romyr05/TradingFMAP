@@ -62,15 +62,22 @@ Folders are created in the milestone that needs them, not in advance.
 
 ## Milestones
 
-| # | Milestone | Concerns | Finished when |
-|---|---|---|---|
-| 1 | Data check | Data | We know what is missing, and decide whether free data is good enough |
-| 2 | Prices | Data, Operations | Prices, splits and dividends are stored, and the split test passes |
-| 3 | Financials | Data | Values are stored with filed dates, and samples match real filings |
-| 4 | Ranking | Ranking | A ranking for any date passes both "no future data" tests |
-| 5 | Daily job | Jobs | Live rankings are saved by themselves and cannot be edited |
-| 6 | Backtest | Backtest | Fee examples pass, and a simple strategy roughly matches `bt` |
-| 7 | Group and final test | Backtest | Rules are frozen, and 2022 onward has been run once |
-| 8 | Web app | API, Web | The four pages work with real data |
+The core flow comes first: raw data to a ranking on a web page. Features build on it.
+Each milestone's tasks and their order are GitHub issues.
 
-Each milestone stops for review. Database changes are shown before they are applied.
+| # | Milestone | Issues | Finished when |
+|---|---|---|---|
+| 1 | [Foundations](https://github.com/Romyr05/TradingFMAP/milestone/1) | #1-#5 | Trusted prices and S&P 500 history are in the database |
+| 2 | [Core flow](https://github.com/Romyr05/TradingFMAP/milestone/2) | #6-#12 | One real ranking goes from raw data to the web page |
+| 3 | [Live track record](https://github.com/Romyr05/TradingFMAP/milestone/3) | #13-#18 | Rankings are saved daily by themselves and cannot be changed |
+| 4 | [Backtest](https://github.com/Romyr05/TradingFMAP/milestone/4) | #19-#26 | Past results are tested, and 2022 onward has been run once |
+| 5 | [MVP](https://github.com/Romyr05/TradingFMAP/milestone/5) | #27-#31 | Version 1 is done, as defined in the PRD |
+
+The live track record comes before the backtest because missed days are never filled in.
+
+## How we work
+
+- One issue = one branch = one pull request, made of small commits.
+- Start an issue only when the issues blocking it are closed.
+- Each pull request passes CI and works by itself, so it can be reviewed and reverted alone.
+- Database changes are shown before they are applied.

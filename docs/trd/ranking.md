@@ -44,8 +44,8 @@ company facts for companies with several share classes.
 ## Known limits
 
 - Visa and Berkshire Hathaway have no profit per share in SEC company facts, so they are
-  left out for missing data. Milestone 3 counts how many others this affects.
+  left out for missing data. Issue #7 counts how many others this affects.
 - A missing debt value can mean "no debt" or "a label we don't know" (Twitter had debt
-  under another label). Milestone 3 must settle this before debt is scored.
+  under another label). Issue #7 must settle this before debt is scored.
 - The SIC code is today's code, so a company that changed industry may be misplaced.
 - The 80% limit also removes some healthy companies that bought back many shares.
