@@ -25,6 +25,16 @@ cd web && pnpm dev                           # http://localhost:3000
 
 Run everything in containers instead: `docker compose up --build`
 
+## Load data
+
+Needs free Alpaca paper keys in `api/.env`. Takes about half an hour and is safe to repeat.
+
+```sh
+cd api
+uv run alembic upgrade head            # create or update the tables
+uv run python -m jobs.load_prices      # S&P 500 members and prices since 2016
+```
+
 ## Check
 
 ```sh
