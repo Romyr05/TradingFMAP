@@ -4,12 +4,62 @@ os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://test@127.0.0.1:1/tes
 
 from datetime import date
 
+import pandas as pd
+import pytest
+
+from returns import daily_returns
 from sources import alpaca
 from sources.members import companies
 
 
 def day(number: int) -> date:
     return date(2020, 1, number)
+
+
+def prices(**by_day: tuple[float, float]) -> pd.DataFrame:
+    """prices(d1=(open, close), ...)"""
+    index = [day(int(name[1:])) for name in by_day]
+    return pd.DataFrame(by_day.values(), index=index, columns=["open", "close"])
+
+
+def actions(*rows: tuple) -> pd.DataFrame:
+    return pd.DataFrame(rows, columns=["ex_date", "type", "ratio", "cash"])
+
+
+def test_split_creates_no_gain_or_loss():
+    result = daily_returns(
+        prices(d1=(400, 400), d2=(100, 100)), actions((day(2), "split", 4, None))
+    )
+    assert result["total"].iloc[1] == pytest.approx(0)
+
+
+def test_reverse_split_creates_no_gain_or_loss():
+    result = daily_returns(
+        prices(d1=(10, 10), d2=(80, 80)), actions((day(2), "split", 1 / 8, None))
+    )
+    assert result["total"].iloc[1] == pytest.approx(0)
+
+
+def test_dividend_counts_as_gain():
+    result = daily_returns(
+        prices(d1=(100, 100), d2=(99, 99)), actions((day(2), "dividend", None, 1))
+    )
+    assert result["total"].iloc[1] == pytest.approx(0)
+
+
+def test_spin_off_value_counts_but_its_ratio_does_not():
+    # 0.5 new shares worth 40 each = 20 per old share
+    result = daily_returns(
+        prices(d1=(100, 100), d2=(80, 80)), actions((day(2), "spin_off", 0.5, 20))
+    )
+    assert result["overnight"].iloc[1] == pytest.approx(0)
+
+
+def test_action_on_a_day_without_prices_moves_to_the_next_day():
+    result = daily_returns(
+        prices(d1=(400, 400), d5=(100, 100)), actions((day(3), "split", 4, None))
+    )
+    assert result["total"].iloc[1] == pytest.approx(0)
 
 
 def test_close_comes_from_the_largest_closing_auction(monkeypatch):
