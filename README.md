@@ -42,3 +42,9 @@ uv run --with yfinance python compare_yahoo.py   # check the returns against Yah
 cd web && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build
 cd api && uv run ruff format --check && uv run ruff check && uv run pytest
 ```
+
+Five tests need PostgreSQL and are skipped without it. To include them, start the database and run:
+
+```sh
+cd api && TEST_DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/trading uv run pytest
+```

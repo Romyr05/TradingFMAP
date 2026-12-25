@@ -33,8 +33,8 @@ We haven't checked that `bt` and `alphalens-reloaded` work with our Python and p
 CI already runs formatting, linting, types, tests and Docker builds. Two changes:
 
 - Calculation tests use small made-up tables, with no network or database.
-- Tests for saved rankings need real PostgreSQL, because SQLite can't run its triggers.
-  CI gets a PostgreSQL service in issue #13.
+- Tests that save data need real PostgreSQL. CI has one. Locally they are skipped unless
+  `TEST_DATABASE_URL` is set. They use their own schema, never the app's tables.
 
 ## Backup
 
