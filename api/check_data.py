@@ -200,8 +200,7 @@ def check_financials(client: httpx2.Client) -> None:
 
 
 def main() -> None:
-    # Yesterday, because the free plan can't read the last 15 minutes
-    today = date.today() - timedelta(days=1)
+    today = alpaca.last_day()
     with httpx2.Client(
         headers={"User-Agent": "tradevision-research/0.1"}, timeout=30
     ) as client:

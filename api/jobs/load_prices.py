@@ -6,9 +6,8 @@ duplicates.
 
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from math import log
-from zoneinfo import ZoneInfo
 
 import pandas as pd
 from sqlalchemy import select
@@ -272,8 +271,7 @@ def check_and_save_actions(actions: list[dict], names: dict[int, str]) -> None:
 
 
 def main() -> None:
-    # Yesterday in New York, because the free plan can't read the last 15 minutes
-    today = datetime.now(ZoneInfo("America/New_York")).date() - timedelta(days=1)
+    today = alpaca.last_day()
     companies = members.companies(
         members.download(members.PERIODS_URL),
         members.download(members.CHANGES_URL),

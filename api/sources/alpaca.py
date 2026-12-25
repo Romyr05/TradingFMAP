@@ -1,5 +1,7 @@
 import time
 from collections.abc import Iterator
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import httpx2
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -14,6 +16,11 @@ class Keys(BaseSettings):
 
     alpaca_key_id: str = ""
     alpaca_secret_key: str = ""
+
+
+def last_day() -> date:
+    """Yesterday in New York, because the free plan can't read the last 15 minutes."""
+    return datetime.now(ZoneInfo("America/New_York")).date() - timedelta(days=1)
 
 
 def connect() -> httpx2.Client:
