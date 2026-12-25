@@ -11,7 +11,7 @@ from itertools import zip_longest
 from math import log
 
 import pandas as pd
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -27,6 +27,7 @@ DAY = timedelta(days=1)
 WEEK = timedelta(days=7)
 MONTH = timedelta(days=30)
 JUMP = 0.2  # overnight move worth a look
+FEWEST = 0.9  # share of the saved actions a new download must have
 
 
 def save_companies(session: Session, companies: list[members.Company]) -> list[int]:
@@ -303,7 +304,12 @@ def check_and_save_actions(actions: list[dict], names: dict[int, str]) -> None:
         print(f"  {day} {name[:32]:32} {move:+.0%}")
 
     with Session(engine) as session:
-        session.query(CorporateAction).delete()
+        saved = session.scalar(select(func.count()).select_from(CorporateAction))
+        if len(accepted) < FEWEST * saved:
+            raise SystemExit(
+                f"Only {len(accepted)} actions, but {saved} are saved. Kept the saved ones"
+            )
+        session.execute(delete(CorporateAction))
         session.execute(insert(CorporateAction), accepted)
         session.commit()
 

@@ -66,6 +66,9 @@ The tables for rankings are in [jobs.md](jobs.md), and for test results in
 - **Total liabilities:** some companies, such as Amazon and Walmart, don't report the
   total. When it is missing, use total assets − total equity.
 
+- **Too little data:** the load job keeps the saved splits, dividends and spin-offs if a
+  new download has fewer than 90% as many.
+
 ## Risks
 
 - Delisted companies are missing from the SEC's ticker list, so some need matching by hand.
