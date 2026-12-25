@@ -51,6 +51,14 @@ def compare(ours: pd.Series, yahoo: pd.Series) -> pd.DataFrame | None:
     return both
 
 
+def split_days(prices: pd.DataFrame, actions: pd.DataFrame) -> set:
+    """Days each split takes effect: the next day with prices, as in daily_returns."""
+    position = prices.index.searchsorted(
+        actions.loc[actions["type"] == "split", "ex_date"]
+    )
+    return set(prices.index[position[position < len(prices)]])
+
+
 def main() -> None:
     with engine.connect() as connection:
         tickers = dict(
@@ -92,7 +100,7 @@ def main() -> None:
                 continue
             days += len(both)
             differing += both["differs"].sum()
-            splits = set(actions.loc[actions["type"] == "split", "ex_date"])
+            splits = split_days(prices, actions)
             for day, row in both[both["differs"]].iterrows():
                 split = day in splits
                 print(
