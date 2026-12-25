@@ -14,7 +14,15 @@ from sqlalchemy import create_engine, func, select, text
 from sqlalchemy.orm import Session
 
 from jobs import load_prices
-from models import Base, CorporateAction, DailyPrice, IndexMember, Security, Ticker
+from models import (
+    Base,
+    CorporateAction,
+    DailyPrice,
+    IndexMember,
+    SecNumber,
+    Security,
+    Ticker,
+)
 from sources.members import Company, Period
 
 URL = os.environ.get("TEST_DATABASE_URL")
@@ -106,3 +114,16 @@ def test_too_few_actions_never_replace_the_saved_ones(engine):
     assert count(engine, CorporateAction) == 10
     load_prices.check_and_save_actions(actions[:9], {security_id: "Old"})
     assert count(engine, CorporateAction) == 9
+
+
+def test_sec_numbers_are_replaced_and_deleted_with_their_company(engine, monkeypatch):
+    def numbers_are(*found):
+        monkeypatch.setattr(load_prices.sec, "numbers", lambda _: list(found))
+
+    numbers_are([(1, date(2015, 1, 1)), (2, None)], [(2, None)])
+    save(engine, [OLD], [NEW])
+    assert count(engine, SecNumber) == 3
+    numbers_are([(3, None)])
+    save(engine, [OLD, NEW])
+    with Session(engine) as session:
+        assert session.scalars(select(SecNumber.cik)).all() == [3]

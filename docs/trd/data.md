@@ -17,8 +17,9 @@ a 5% limit. Those three have at least 95% of their days. EODHD (paid) stays the 
 
 | Table | Main columns | Purpose |
 |---|---|---|
-| `securities` | id, name | One row per share class. Issue #6 adds the SEC number and industry |
+| `securities` | id, name | One row per share class. Issue #6 adds the industry |
 | `tickers` | security_id, ticker, start_date, end_date | Tickers get renamed and reused, so a ticker is never an ID |
+| `sec_numbers` | security_id, cik, end_date | The SEC's number (CIK) for the company, to find its financials |
 | `index_members` | security_id, start_date, end_date | Who was in the S&P 500, and when |
 | `daily_prices` | security_id, date, open, high, low, close, volume | Real prices as traded, **not** adjusted |
 | `corporate_actions` | id, security_id, type, ex_date, ratio, cash, other_ticker | Splits, dividends and spin-offs |
@@ -59,6 +60,11 @@ The tables for rankings are in [jobs.md](jobs.md), and for test results in
 - **Companies that leave and come back:** one security with two rows in `index_members`,
   so it is not a member in between. Its prices continue through the gap. They are listed
   by hand in `api/sources/members.py`, because a returning ticker can be another company.
+- **SEC numbers:** a number survives renames, but a new parent company means a new number,
+  as with Disney in 2019. A report belongs to a company if it was filed before the number's
+  `end_date`, and on or after the `end_date` of the company's number before it. Without
+  these dates, Johnson Controls would get Tyco's old reports, and DuPont would get Dow
+  Chemical's new ones. The list is `api/sources/sec_numbers.csv`.
 - **Yearly totals:** companies rarely report Q4 alone. Past year = last full year
   + this year so far − the same months last year.
 - **Different labels:** companies use different SEC labels for items such as sales. We
@@ -71,7 +77,9 @@ The tables for rankings are in [jobs.md](jobs.md), and for test results in
 
 ## Risks
 
-- Delisted companies are missing from the SEC's ticker list, so some need matching by hand.
+- New companies made by a merger or spin-off, such as Evergy and DXC, have no reports under
+  their number from before it. Their financials start with the new company.
+- First Republic and Signature Bank reported to the FDIC, so the SEC has no financials.
 - Daily returns were compared with Yahoo Finance for about 600 companies, and 99.99%
   matched within 1 point (`api/compare_yahoo.py`). Most others no longer trade, so
   small missing spin-offs may remain there.

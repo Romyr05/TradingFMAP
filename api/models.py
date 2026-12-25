@@ -39,6 +39,20 @@ class IndexMember(Base):
     end_date: Mapped[dt.date | None]
 
 
+class SecNumber(Base):
+    """The SEC's number (CIK) for the company behind a security, for its financials.
+
+    Share classes have the same number. A new parent company means a new number."""
+
+    __tablename__ = "sec_numbers"
+
+    security_id: Mapped[int] = mapped_column(
+        ForeignKey("securities.id"), primary_key=True
+    )
+    cik: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    end_date: Mapped[dt.date | None]
+
+
 class DailyPrice(Base):
     """Prices as traded that day, not adjusted for splits or dividends."""
 

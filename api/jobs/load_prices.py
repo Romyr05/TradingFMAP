@@ -16,9 +16,16 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from db import engine
-from models import CorporateAction, DailyPrice, IndexMember, Security, Ticker
+from models import (
+    CorporateAction,
+    DailyPrice,
+    IndexMember,
+    SecNumber,
+    Security,
+    Ticker,
+)
 from returns import daily_returns
-from sources import alpaca, corrections, members
+from sources import alpaca, corrections, members, sec
 
 START = date(2016, 1, 1)
 BEFORE = timedelta(days=400)  # the 12-month trend needs prices from before joining
@@ -41,8 +48,10 @@ def save_companies(session: Session, companies: list[members.Company]) -> list[i
     }
     session.execute(delete(Ticker))
     session.execute(delete(IndexMember))
+    session.execute(delete(SecNumber))
+    numbers = sec.numbers(companies)
     ids = []
-    for company in companies:
+    for company, company_numbers in zip(companies, numbers, strict=True):
         keys = [(period.ticker, period.start) for period in company.periods]
         name = company.periods[-1].name
         security_id = next((saved[key] for key in keys if key in saved), None)
@@ -66,9 +75,16 @@ def save_companies(session: Session, companies: list[members.Company]) -> list[i
             session.add(
                 IndexMember(security_id=security_id, start_date=start, end_date=end)
             )
+        for cik, end in company_numbers:
+            session.add(SecNumber(security_id=security_id, cik=cik, end_date=end))
+        if not company_numbers:
+            print(f"No SEC number: {company.periods[0].ticker}, {name}")
         ids.append(security_id)
     if len(set(ids)) < len(ids):
         raise SystemExit("One saved company is now two. Load into an empty database")
+
+    for left, joined in sec.maybe_same(companies, numbers):
+        print(f"Same SEC number, maybe one company: {left} left, {joined} joined")
 
     gone = set(saved.values()) - set(ids)
     if gone:

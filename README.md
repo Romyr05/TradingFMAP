@@ -43,7 +43,7 @@ cd web && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm 
 cd api && uv run ruff format --check && uv run ruff check && uv run pytest
 ```
 
-Five tests need PostgreSQL and are skipped without it. To include them, start the database and run:
+Six tests need PostgreSQL and are skipped without it. To include them, start the database and run:
 
 ```sh
 cd api && TEST_DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/trading uv run pytest
