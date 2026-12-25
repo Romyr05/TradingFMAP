@@ -47,7 +47,8 @@ The tables for rankings are in [jobs.md](jobs.md), and for test results in
   tickers and memberships to match, and deletes securities the list no longer has.
 - **Days without trades:** skipped. Alpaca fills some with the last price and zero volume.
 - **Reused tickers:** a new company never gets the old owner's prices, and a split or
-  dividend belongs to one company only.
+  dividend belongs to one company only: the old owner up to the day the ticker changes
+  hands, and the new owner after it.
 - **Spin-offs:** count the new shares as cash, at their first opening price.
 - **Checking splits:** a split is rejected if the price moved as if it never happened.
   Alpaca lists many spin-offs before 2021 as reverse splits, and lacks others. The real

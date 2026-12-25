@@ -127,14 +127,26 @@ def test_split_before_joining_is_kept(monkeypatch):
     # Tesla split in August 2020 and joined in December
     split_on(monkeypatch, "2020-08-31")
     found = companies([period("X", "2020-12-21", "")], [], date(2016, 1, 1))
-    windows = price_windows(found, [1], date(2021, 1, 4), timedelta(days=400))
-    assert [row["ratio"] for row in load_actions(None, windows, day(4))] == [5]
+    today = date(2021, 1, 4)
+    windows = price_windows(found, [1], today, timedelta(days=400))
+    assert [row["ratio"] for row in load_actions(None, windows, today)] == [5]
 
 
 def test_action_on_the_day_a_ticker_changes_owner_goes_to_the_earlier_one(monkeypatch):
     split_on(monkeypatch, "2020-01-10")
     windows = {"X": [(day(10), day(20), 2), (day(1), day(9), 1)]}
     assert [row["security_id"] for row in load_actions(None, windows, day(20))] == [1]
+
+
+def test_action_after_a_ticker_changed_owner_goes_to_the_new_one(monkeypatch):
+    split_on(monkeypatch, "2020-01-13")
+    windows = {"X": [(day(1), day(9), 1), (day(10), day(20), 2)]}
+    assert [row["security_id"] for row in load_actions(None, windows, day(20))] == [2]
+
+
+def test_action_after_the_last_allowed_day_is_skipped(monkeypatch):
+    split_on(monkeypatch, "2020-01-10")
+    assert load_actions(None, {"X": [(day(1), day(9), 1)]}, day(9)) == []
 
 
 def test_days_without_trades_are_not_saved(monkeypatch):

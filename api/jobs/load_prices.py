@@ -203,10 +203,13 @@ def load_actions(client, windows, today: date) -> list[dict]:
             for window in windows.get(ticker, [])
             if window[0] <= day <= window[1] + WEEK
         ]
-        if not matches:
+        if not matches or day > today:
             continue
-        # If the ticker changed owner, the action belongs to the earlier one
-        _, _, security_id = min(matches, key=lambda window: window[0])
+        # On the day a ticker changes owner, the action belongs to the earlier one.
+        # After that day, to the new one
+        _, _, security_id = min(
+            matches, key=lambda window: (day > window[1] + DAY, window[0])
+        )
         row = {
             "id": action["id"],
             "security_id": security_id,
