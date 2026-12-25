@@ -4,7 +4,7 @@ import httpx2
 import pytest
 
 from check_data import coverage, members_since, price_days, years_missing
-from sources import alpaca
+from sources import alpaca, members
 
 
 def day(number: int) -> date:
@@ -81,3 +81,32 @@ def test_get_retries_brief_problems(monkeypatch):
         base_url="https://example.test", transport=httpx2.MockTransport(respond)
     )
     assert alpaca.get(client, "/", {}) == {"ok": True}
+
+
+def test_member_download_retries_only_brief_problems(monkeypatch):
+    monkeypatch.setattr(members.time, "sleep", lambda seconds: None)
+    request = httpx2.Request("GET", "https://example.test")
+
+    def answer_with(*answers):
+        left = iter(answers)
+
+        def get(url, timeout):
+            answer = next(left)
+            if isinstance(answer, Exception):
+                raise answer
+            status, text = answer
+            return httpx2.Response(status, text=text, request=request)
+
+        monkeypatch.setattr(members.httpx2, "get", get)
+
+    answer_with(httpx2.ConnectError("reset"), (429, ""), (200, "ticker\nABC\n"))
+    assert members.download("") == [{"ticker": "ABC"}]
+
+    # A second try would run out of answers and raise StopIteration instead
+    answer_with((404, ""))
+    with pytest.raises(httpx2.HTTPStatusError):
+        members.download("")
+
+    answer_with(*[httpx2.ConnectError("reset")] * members.TRIES)
+    with pytest.raises(httpx2.ConnectError):
+        members.download("")

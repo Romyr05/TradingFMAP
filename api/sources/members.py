@@ -1,9 +1,12 @@
 import csv
+import time
 from dataclasses import dataclass, field
 from datetime import date
 from itertools import pairwise
 
 import httpx2
+
+TRIES = 5
 
 # One fixed version of the list, so every run gives the same history. To update, read
 # the changes since, put the newest commit here and run jobs.load_prices again.
@@ -55,8 +58,20 @@ class Company:
 
 
 def download(url: str) -> list[dict]:
-    response = httpx2.get(url, timeout=60).raise_for_status()
-    return list(csv.DictReader(response.text.splitlines()))
+    """One CSV file, tried again if the network or GitHub has a brief problem."""
+    for attempt in range(1, TRIES + 1):
+        try:
+            response = httpx2.get(url, timeout=60).raise_for_status()
+            return list(csv.DictReader(response.text.splitlines()))
+        except httpx2.TransportError:
+            if attempt == TRIES:
+                raise
+        except httpx2.HTTPStatusError as error:
+            status = error.response.status_code
+            temporary = status == 429 or status >= 500
+            if attempt == TRIES or not temporary:
+                raise
+        time.sleep(2**attempt)
 
 
 def companies(
