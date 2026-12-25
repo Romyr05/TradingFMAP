@@ -7,51 +7,74 @@ duplicates.
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
+from itertools import zip_longest
 from math import log
 
 import pandas as pd
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from db import engine
-from models import CorporateAction, IndexMember, Security, Ticker
+from models import CorporateAction, DailyPrice, IndexMember, Security, Ticker
 from returns import daily_returns
 from sources import alpaca, corrections, members
 
 START = date(2016, 1, 1)
 BEFORE = timedelta(days=400)  # the 12-month trend needs prices from before joining
 AFTER = timedelta(days=45)  # a stock may be held until the next monthly trade
+DAY = timedelta(days=1)
 WEEK = timedelta(days=7)
 MONTH = timedelta(days=30)
 JUMP = 0.2  # overnight move worth a look
 
 
 def save_companies(session: Session, companies: list[members.Company]) -> list[int]:
-    """Save each company and return its security ID, in the same order."""
+    """Save each company and return its security ID, in the same order.
+
+    The member list decides who is who. A security it no longer has is deleted, such as
+    the second half of a company that is now one. Its prices load again with the first.
+    """
+    saved = {
+        (t.ticker, t.start_date): t.security_id for t in session.scalars(select(Ticker))
+    }
+    session.execute(delete(Ticker))
+    session.execute(delete(IndexMember))
     ids = []
     for company in companies:
-        first = company.periods[0]
-        security_id = session.scalar(
-            select(Ticker.security_id).filter_by(
-                ticker=first.ticker, start_date=first.start
-            )
-        )
+        keys = [(period.ticker, period.start) for period in company.periods]
+        name = company.periods[-1].name
+        security_id = next((saved[key] for key in keys if key in saved), None)
         if security_id is None:
-            security = Security(name=company.periods[-1].name)
+            security = Security(name=name)
             session.add(security)
             session.flush()
             security_id = security.id
+        else:
+            session.get(Security, security_id).name = name
         for period in company.periods:
-            key = {"security_id": security_id, "start_date": period.start}
-            session.merge(Ticker(**key, ticker=period.ticker, end_date=period.end))
-        member = IndexMember(
-            security_id=security_id,
-            start_date=first.start,
-            end_date=company.periods[-1].end,
-        )
-        session.merge(member)
+            session.add(
+                Ticker(
+                    security_id=security_id,
+                    ticker=period.ticker,
+                    start_date=period.start,
+                    end_date=period.end,
+                )
+            )
+        for start, end in company.memberships():
+            session.add(
+                IndexMember(security_id=security_id, start_date=start, end_date=end)
+            )
         ids.append(security_id)
+    if len(set(ids)) < len(ids):
+        raise SystemExit("One saved company is now two. Load into an empty database")
+
+    gone = set(saved.values()) - set(ids)
+    if gone:
+        print(f"Deleting {len(gone)} securities the member list no longer has")
+        for model in (DailyPrice, CorporateAction):
+            session.execute(delete(model).where(model.security_id.in_(gone)))
+        session.execute(delete(Security).where(Security.id.in_(gone)))
     return ids
 
 
@@ -65,12 +88,22 @@ def price_windows(
 
     `before` starts each company's first window that much earlier.
     """
+    starts = defaultdict(list)
+    for company in companies:
+        for period in company.periods:
+            starts[period.ticker].append(period.start)
+
     windows = defaultdict(list)
     for company, security_id in zip(companies, ids, strict=True):
-        for period in company.periods:
-            last = period.end - timedelta(days=1) if period.end else today
-            if period is company.periods[-1] and period.end:
-                last = min(last + AFTER, today)
+        for period, following in zip_longest(company.periods, company.periods[1:]):
+            last = period.end - DAY if period.end else today
+            # The ticker is free until the next member with it starts
+            later = [start for start in starts[period.ticker] if start > period.start]
+            free = min([today, *(start - DAY for start in later)])
+            if following and following.ticker == period.ticker:
+                last = free  # left and came back, and kept trading in between
+            elif not following and period.end:
+                last = min(last + AFTER, free)
             first = period.start
             if period is company.periods[0]:
                 first -= before

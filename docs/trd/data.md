@@ -42,6 +42,9 @@ The tables for rankings are in [jobs.md](jobs.md), and for test results in
 - **Opening and closing price:** use the exchange's auctions, which are the official prices.
   Alpaca's daily bars have others on some hectic days, mostly in March 2020. If an auction
   price is outside the day's low and high, the daily bar's price is used.
+- **Member list version:** `VERSION` in `api/sources/members.py` fixes one version, so
+  every run gives the same history. When it changes, the load job updates companies,
+  tickers and memberships to match, and deletes securities the list no longer has.
 - **Days without trades:** skipped. Alpaca fills some with the last price and zero volume.
 - **Reused tickers:** a new company never gets the old owner's prices, and a split or
   dividend belongs to one company only.
@@ -50,7 +53,11 @@ The tables for rankings are in [jobs.md](jobs.md), and for test results in
   Alpaca lists many spin-offs before 2021 as reverse splits, and lacks others. The real
   ones are in `api/sources/corrections.py`, with their sources.
 - **Days around membership:** prices also cover 400 days before a company joins, for the
-  12-month trend, and 45 days after it leaves, so a held stock can still be sold.
+  12-month trend, and 45 days after it leaves, so a held stock can still be sold. They
+  stop earlier if another member takes the ticker.
+- **Companies that leave and come back:** one security with two rows in `index_members`,
+  so it is not a member in between. Its prices continue through the gap. They are listed
+  by hand in `api/sources/members.py`, because a returning ticker can be another company.
 - **Yearly totals:** companies rarely report Q4 alone. Past year = last full year
   + this year so far − the same months last year.
 - **Different labels:** companies use different SEC labels for items such as sales. We

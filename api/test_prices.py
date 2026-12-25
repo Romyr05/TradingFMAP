@@ -175,8 +175,6 @@ def test_new_owner_of_a_ticker_does_not_get_the_old_owners_prices(monkeypatch):
         old = period(ticker, "2019-01-01", "2020-01-10")
         found = companies([old, period(ticker, "2020-01-10", "")], [], date(2016, 1, 1))
         windows = price_windows(found, [1, 2], day(10))
-        # The old owner's 45 days after leaving are not part of this test
-        windows[ticker][0] = (*windows[ticker][0][:1], day(9), 1)
         load_prices.load_prices(None, found, [1, 2], windows, day(10))
         closes = {(row[0], row[1]): row[5] for row in saved}
         assert closes[1, "2020-01-09"] == 50
@@ -287,3 +285,48 @@ def test_price_windows_never_overlap_for_a_reused_ticker():
         (date(2016, 1, 1), day(9), 1),
         (day(10), day(20), 2),
     ]
+
+
+def test_price_window_after_leaving_stops_when_another_member_takes_the_ticker():
+    periods = [period("X", "2015-01-01", "2020-01-10"), period("X", "2020-01-20", "")]
+    found = companies(periods, [], date(2016, 1, 1))
+    for before in (timedelta(0), timedelta(days=400)):
+        windows = price_windows(found, [1, 2], date(2020, 6, 1), before)
+        assert windows["X"][0] == (date(2016, 1, 1), day(19), 1)
+
+
+def test_company_that_left_and_came_back_is_one_company():
+    periods = [
+        period("PCG", "1996-01-02", "2019-01-18"),
+        period("PCG", "2022-10-03", ""),
+        # Two different companies with the same ticker stay apart
+        period("SNDK", "2006-04-20", "2016-05-13"),
+        period("SNDK", "2025-11-28", ""),
+    ]
+    found = companies(periods, [], date(2016, 1, 1))
+    assert [[p.ticker for p in c.periods] for c in found] == [
+        ["PCG", "PCG"],
+        ["SNDK"],
+        ["SNDK"],
+    ]
+    # It was not a member in between
+    assert found[0].memberships() == [
+        (date(1996, 1, 2), date(2019, 1, 18)),
+        (date(2022, 10, 3), None),
+    ]
+    # But it still traded, so its prices have no gap
+    windows = price_windows(found, [1, 2, 3], date(2026, 1, 5))
+    assert windows["PCG"] == [
+        (date(2016, 1, 1), date(2022, 10, 2), 1),
+        (date(2022, 10, 3), date(2026, 1, 5), 1),
+    ]
+
+
+def test_rename_does_not_split_a_membership():
+    periods = [
+        period("OLD", "2010-01-01", "2020-01-10"),
+        period("NEW", "2020-01-10", ""),
+    ]
+    changes = [rename("2020-01-10", "OLD", "NEW")]
+    [company] = companies(periods, changes, date(2016, 1, 1))
+    assert company.memberships() == [(date(2010, 1, 1), None)]
