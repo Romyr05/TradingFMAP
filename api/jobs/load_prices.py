@@ -204,8 +204,10 @@ def load_actions(client, windows, today: date) -> list[dict]:
             # ".WI" marks shares traded before the spin-off is complete
             day, ticker = row["ex_date"], row["other_ticker"].removesuffix(".WI")
             last = min(day + MONTH, today)
-            opened = next(alpaca.bars(client, [ticker], day, last), None)
-            price = opened[1]["o"] if opened else corrections.FOREIGN_PRICES.get(ticker)
+            bars = alpaca.official_bars(client, [ticker], day, last)
+            # Alpaca fills some days without trades with a repeated price
+            opened = next((bar["o"] for _, bar in bars if bar["v"]), None)
+            price = opened or corrections.FOREIGN_PRICES.get(ticker)
             row["cash"] = row["ratio"] * price if price else None
     return list(actions.values())
 

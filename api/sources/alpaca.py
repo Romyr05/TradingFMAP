@@ -93,10 +93,10 @@ def bars(
                 yield ticker, bar
 
 
-def official_closes(
+def official_prices(
     client: httpx2.Client, tickers: list[str], first, last, asof="-"
-) -> dict[tuple[str, str], float]:
-    """The exchange's closing auction price by (ticker, day)."""
+) -> dict[tuple[str, str], dict[str, float]]:
+    """The exchange's opening and closing auction prices by (ticker, day)."""
     params = {
         "symbols": ",".join(tickers),
         "start": str(first),
@@ -105,24 +105,31 @@ def official_closes(
         "feed": "sip",
         "limit": 10000,
     }
-    closes = {}
+    prices = {}
     for page in pages(client, "/v2/stocks/auctions", params):
         for ticker, days in (page["auctions"] or {}).items():
             for day in days:
-                if day.get("c"):
-                    # Other exchanges hold small auctions too. The largest is official
-                    largest = max(day["c"], key=lambda auction: auction.get("s", 0))
-                    closes[ticker, day["d"]] = largest["p"]
-    return closes
+                # Other exchanges hold small auctions too. The largest is official
+                prices[ticker, day["d"]] = {
+                    name: max(day[name], key=lambda auction: auction.get("s", 0))["p"]
+                    for name in ("o", "c")
+                    if day.get(name)
+                }
+    return prices
 
 
 def official_bars(
     client: httpx2.Client, tickers: list[str], first, last, asof="-"
 ) -> Iterator[tuple[str, dict]]:
-    """Like `bars`, with the official close. On hectic days, `bars` has another price."""
-    closes = official_closes(client, tickers, first, last, asof)
+    """Like `bars`, with the official open and close. On hectic days, `bars` differs."""
+    prices = official_prices(client, tickers, first, last, asof)
     for ticker, bar in bars(client, tickers, first, last, asof):
-        yield ticker, bar | {"c": closes.get((ticker, bar["t"][:10]), bar["c"])}
+        official = prices.get((ticker, bar["t"][:10]), {})
+        # A failed auction, as on 24 January 2023, can leave a price nobody could get
+        yield (
+            ticker,
+            bar | {k: p for k, p in official.items() if bar["l"] <= p <= bar["h"]},
+        )
 
 
 def corporate_actions(

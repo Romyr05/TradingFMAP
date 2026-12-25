@@ -39,8 +39,9 @@ The tables for rankings are in [jobs.md](jobs.md), and for test results in
   45/90-day wait: in the data check, none of the 25 companies checked had a missing date.
 - **Splits and dividends:** store real prices and adjust when calculating, using only
   actions up to the date being tested. Pre-adjusted prices would change old rows later.
-- **Closing price:** use the closing auction, which is the official close. Alpaca's daily
-  bars have another price on some hectic days, mostly in March 2020.
+- **Opening and closing price:** use the exchange's auctions, which are the official prices.
+  Alpaca's daily bars have others on some hectic days, mostly in March 2020. If an auction
+  price is outside the day's low and high, the daily bar's price is used.
 - **Days without trades:** skipped. Alpaca fills some with the last price and zero volume.
 - **Reused tickers:** a new company never gets the old owner's prices, and a split or
   dividend belongs to one company only.

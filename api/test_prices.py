@@ -91,12 +91,13 @@ def test_spin_off_price_lookup_stops_at_the_last_allowed_day(monkeypatch):
 
     def bars(client, tickers, first, last):
         asked.append((first, last))
-        return iter([("NEW", {"o": 40})])
+        # Nobody traded on the first day, so its price is only a repeat
+        return iter([("NEW", {"o": 99, "v": 0}), ("NEW", {"o": 40, "v": 5})])
 
     def corporate_actions(client, tickers, first, last):
         return [("spin_offs", spin_off)] if first.year == 2020 else []
 
-    monkeypatch.setattr("sources.alpaca.bars", bars)
+    monkeypatch.setattr("sources.alpaca.official_bars", bars)
     monkeypatch.setattr("sources.alpaca.corporate_actions", corporate_actions)
     windows = {"OLD": [(day(1), day(20), 1)]}
     [row] = load_actions(None, windows, day(20))
@@ -145,7 +146,7 @@ def test_days_without_trades_are_not_saved(monkeypatch):
 
     saved = []
     monkeypatch.setattr("sources.alpaca.bars", bars)
-    monkeypatch.setattr("sources.alpaca.official_closes", lambda *_: {})
+    monkeypatch.setattr("sources.alpaca.official_prices", lambda *_: {})
     monkeypatch.setattr(load_prices, "save_prices", saved.extend)
     found = companies([period("X", "2020-01-10", "")], [], date(2016, 1, 1))
     windows = price_windows(found, [1], day(20))
@@ -167,7 +168,7 @@ def test_new_owner_of_a_ticker_does_not_get_the_old_owners_prices(monkeypatch):
 
     saved = []
     monkeypatch.setattr("sources.alpaca.bars", bars)
-    monkeypatch.setattr("sources.alpaca.official_closes", lambda *_: {})
+    monkeypatch.setattr("sources.alpaca.official_prices", lambda *_: {})
     monkeypatch.setattr(load_prices, "save_prices", saved.extend)
     for ticker in ("FOX", "IR"):
         saved.clear()
@@ -182,18 +183,29 @@ def test_new_owner_of_a_ticker_does_not_get_the_old_owners_prices(monkeypatch):
         assert closes.get((2, "2020-01-09")) == (30 if ticker == "IR" else None)
 
 
-def test_close_comes_from_the_largest_closing_auction(monkeypatch):
+def test_open_and_close_come_from_the_largest_auctions(monkeypatch):
     auctions = {
         "X": [
-            {"d": "2020-01-02", "c": [{"p": 15, "s": 900}, {"p": 18, "s": 5}]},
+            {
+                "d": "2020-01-02",
+                "o": [{"p": 13, "s": 27}, {"p": 10, "s": 1222}],
+                "c": [{"p": 15, "s": 900}, {"p": 18, "s": 5}],
+            },
             {"d": "2020-01-03"},
+            # Outside the day's low and high, so not a real price
+            {"d": "2020-01-06", "o": [{"p": 8, "s": 900}]},
         ]
     }
     monkeypatch.setattr("sources.alpaca.pages", lambda *_: [{"auctions": auctions}])
-    days = [("X", {"t": f"2020-01-0{number}T05:00:00Z", "c": 18}) for number in (2, 3)]
+    bar = {"o": 13, "h": 20, "l": 9, "c": 18}
+    days = [("X", {"t": f"2020-01-0{number}T05:00:00Z", **bar}) for number in (2, 3, 6)]
     monkeypatch.setattr("sources.alpaca.bars", lambda *_: iter(days))
-    found = alpaca.official_bars(None, ["X"], day(2), day(3))
-    assert [bar["c"] for _, bar in found] == [15, 18]
+    found = alpaca.official_bars(None, ["X"], day(2), day(6))
+    assert [(bar["o"], bar["c"]) for _, bar in found] == [
+        (10, 15),
+        (13, 18),
+        (13, 18),
+    ]
 
 
 def test_spin_off_without_a_us_price_uses_the_published_one(monkeypatch):
@@ -205,7 +217,7 @@ def test_spin_off_without_a_us_price_uses_the_published_one(monkeypatch):
         "new_rate": 1,
         "new_symbol": "NEW",
     }
-    monkeypatch.setattr("sources.alpaca.bars", lambda *_: iter([]))
+    monkeypatch.setattr("sources.alpaca.official_bars", lambda *_: iter([]))
     monkeypatch.setattr(
         "sources.alpaca.corporate_actions",
         lambda client, tickers, first, last: (
