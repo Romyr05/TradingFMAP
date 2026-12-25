@@ -25,9 +25,26 @@ cd web && pnpm dev                           # http://localhost:3000
 
 Run everything in containers instead: `docker compose up --build`
 
+## Load data
+
+Needs free Alpaca paper keys in `api/.env`. Takes about half an hour and is safe to repeat.
+
+```sh
+cd api
+uv run alembic upgrade head            # create or update the tables
+uv run python -m jobs.load_prices      # S&P 500 members and prices since 2016
+uv run --with yfinance python compare_yahoo.py   # check the returns against Yahoo Finance
+```
+
 ## Check
 
 ```sh
 cd web && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build
 cd api && uv run ruff format --check && uv run ruff check && uv run pytest
+```
+
+Six tests need PostgreSQL and are skipped without it. To include them, start the database and run:
+
+```sh
+cd api && TEST_DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/trading uv run pytest
 ```

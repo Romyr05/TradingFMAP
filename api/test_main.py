@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from db import get_session
+from db import Settings, get_session
 from main import app
 
 client = TestClient(app)
@@ -26,3 +26,9 @@ def test_health_ok():
 
 def test_health_database_down():
     assert client.get("/health").status_code == 503
+
+
+def test_settings_ignore_other_env_keys(tmp_path):
+    env_file = tmp_path / ".env"
+    env_file.write_text("ALPACA_KEY_ID=example\n")
+    Settings(_env_file=env_file)
